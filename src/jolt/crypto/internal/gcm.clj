@@ -5,7 +5,7 @@
   and decrypted plaintext is returned only after the tag verifies."
   (:require [clojure.string :as str]
             [jolt.crypto.internal.openssl :as openssl]
-            [jolt.crypto.internal.support :refer [->ba ba-window concat-bas
+            [jolt.crypto.internal.support :refer [->ba ba-window check-input concat-bas
                                                   consume-update-args tget
                                                   tput! tt]]))
 
@@ -83,9 +83,14 @@
      "getIV" (fn [self] (when-let [iv (tget self :iv)] (aclone iv)))
      "updateAAD" (fn [self data & window]
                    (when-not (tget self :mode) (throw (ex-info "GCM cipher requires initialization" {})))
+                   (check-input :aad data window)
                    (tput! self :aad (conj (tget self :aad) (consume-update-args data window)))
                    nil)
      "doFinal" (fn
                  ([self] (finish-gcm! self (byte-array 0)))
-                 ([self data] (finish-gcm! self data))
-                 ([self data off len] (finish-gcm! self (ba-window data off len))))}))
+                 ([self data]
+                  (check-input :cipher data nil)
+                  (finish-gcm! self data))
+                 ([self data off len]
+                  (check-input :cipher data [off len])
+                  (finish-gcm! self (ba-window data off len))))}))

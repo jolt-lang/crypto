@@ -31,8 +31,8 @@
             [jolt.crypto.internal.libcrypto :as lc]
             [jolt.crypto.internal.openssl :as openssl]
             [jolt.crypto.internal.pkcs8 :as pkcs8]
-            [jolt.crypto.internal.support :refer [->ba as-ba ba-window concat-bas
-                                                  consume-update-args der-out
+            [jolt.crypto.internal.support :refer [->ba as-ba ba-window check-input
+                                                  concat-bas consume-update-args der-out
                                                   pkey-type ptr-size table? tget
                                                   tput! tt with-mem-bio with-ptrs]]
             [jolt.crypto.internal.gcm :as gcm]
@@ -883,6 +883,7 @@
               (tput! self :iv (if (seq more) (->ba (first more)) (random-bytes 16)))
               nil)
      "doFinal" (fn [self data & more]
+                 (check-input :cipher data more)
                  (let [d (if (= 2 (count more))
                            (ba-window data (first more) (second more))
                            data)]
@@ -946,6 +947,7 @@
                                                      (doto (tt :jolt.crypto/md) (tput! :md mdf) (tput! :len len) (tput! :acc []))))}))
   (__register-class-methods! :jolt.crypto/md
     {"update" (fn [self data & more]
+                (check-input :digest data more)
                 (tput! self :acc (conj (tget self :acc) (consume-update-args data more)))
                 nil)
      "digest" (fn [self & args]
@@ -969,7 +971,7 @@
                 ;; name alone.
                 (let [acc (tget self :acc)
                       body (concat-bas (if (seq args)
-                                         (conj acc (as-ba (first args)))
+                                         (conj acc (as-ba (check-input :digest (first args) nil)))
                                          acc))]
                   (tput! self :acc [])
                   (digest (tget self :md) (tget self :len) body))))
@@ -993,7 +995,7 @@
                                    "getInstanceStrong" (fn [& _] (tt :jolt.crypto/secure-random))}))
   (__register-class-methods! :jolt.crypto/secure-random
     {"nextBytes" (fn [self buf & _]
-                   (let [n (alength buf) r (random-bytes n)]
+                   (let [n (alength (check-input :random buf nil)) r (random-bytes n)]
                      (dotimes [i n] (aset buf i (aget r i)))
                      nil))
      "generateSeed" (fn [self n] (random-bytes n))
@@ -1215,6 +1217,7 @@
     {"initSign" (fn [self key & _] (tput! self :key (->ba key)) (tput! self :acc []) nil)
      "initVerify" (fn [self key & _] (tput! self :key (->ba key)) (tput! self :acc []) nil)
      "update" (fn [self data & more]
+                (check-input :signature data more)
                 (tput! self :acc (conj (tget self :acc) (consume-update-args data more)))
                 nil)
      "sign" (fn [self & _]

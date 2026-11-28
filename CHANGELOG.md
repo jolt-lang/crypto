@@ -9,6 +9,15 @@ matching `:git/sha`.
 
 ## [Unreleased]
 
+### Fixed
+
+- **A nil input buffer throws, as on the JVM.** `MessageDigest` `digest` and
+  `update` of nil answered the digest of nothing; they raise
+  `NullPointerException` (`update(nil, off, len)` raises
+  `IllegalArgumentException`). `Cipher.doFinal`, GCM `updateAAD`/`doFinal`,
+  `Signature.update` and `SecureRandom.nextBytes` of nil raise the JDK's
+  exceptions too. `Mac.update(nil)` stays a no-op, as the JDK's is.
+
 ## [0.5.0] - 2026-11-27
 
 ### Added
