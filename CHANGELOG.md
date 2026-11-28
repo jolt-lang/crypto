@@ -9,7 +9,21 @@ matching `:git/sha`.
 
 ## [Unreleased]
 
+### Added
+
+- **`Cipher.update` for AES/CBC.** It returns the whole blocks it can process
+  and holds back the rest, as the JDK's does (on decryption the last whole
+  block too, since it may be the padding), and `doFinal` (now also with no
+  arguments) finishes with PKCS#5 padding and returns the cipher to its init
+  state. The CBC shim lives in `jolt.crypto.internal.cbc`.
+
 ### Fixed
+
+- **`Signature.verify(nil)` throws what JDK 21's provider throws**:
+  `SignatureException` for ECDSA and EdDSA, `NullPointerException` for RSA,
+  and `IllegalArgumentException` for `verify(nil, off, len)`. It answered false.
+- **A bad AES/CBC decryption raises `IllegalBlockSizeException` or
+  `BadPaddingException`**, as on the JVM, instead of an `ex-info`.
 
 - **A nil input buffer throws, as on the JVM.** `MessageDigest` `digest` and
   `update` of nil answered the digest of nothing; they raise
