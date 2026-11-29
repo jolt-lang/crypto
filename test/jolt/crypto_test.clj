@@ -155,6 +155,44 @@
               [(thrown #(.doFinal (mk Cipher/DECRYPT_MODE) (byte-array 3)))
                (thrown #(.doFinal (mk Cipher/DECRYPT_MODE) (byte-array 16)))]))))
 
+(defn- test-cipher-transformations []
+  ;; each transformation pads, or refuses a partial block, as SunJCE's does;
+  ;; one it does not offer is NoSuchAlgorithmException rather than AES/CBC
+  (let [key (SecretKeySpec. (byte-array (range 16)) "AES")
+        iv (IvParameterSpec. (byte-array 16 (byte 3)))
+        mk (fn [tr mode] (let [c (Cipher/getInstance tr)]
+                           (if (re-find #"(?i)ecb|^aes$" tr) (.init c (int mode) key) (.init c (int mode) key iv))
+                           c))
+        thrown (fn [f] (try (f) :no-throw (catch Exception e [(.getSimpleName (class e)) (ex-message e)])))
+        msg (byte-array (range 37))]
+    (check "NoPadding encrypts whole blocks only and decrypts without unpadding"
+           (and (= 32 (alength (.doFinal (mk "AES/CBC/NoPadding" Cipher/ENCRYPT_MODE) (byte-array 32))))
+                (= 32 (alength (.doFinal (mk "AES/ECB/NoPadding" Cipher/ENCRYPT_MODE) (byte-array 32))))
+                (= ["IllegalBlockSizeException" "Input length not multiple of 16 bytes"]
+                   (thrown #(.doFinal (mk "AES/CBC/NoPadding" Cipher/ENCRYPT_MODE) (byte-array 20))))
+                (= 16 (alength (.doFinal (mk "AES/CBC/NoPadding" Cipher/DECRYPT_MODE) (byte-array 16))))))
+    (check "bare AES is ECB with PKCS5 padding"
+           (ba= (.doFinal (mk "AES" Cipher/ENCRYPT_MODE) msg)
+                (.doFinal (mk "AES/ECB/PKCS5Padding" Cipher/ENCRYPT_MODE) msg)))
+    (check "PKCS5 round trips in ECB and CBC"
+           (every? (fn [tr] (ba= msg (.doFinal (mk tr Cipher/DECRYPT_MODE)
+                                               (.doFinal (mk tr Cipher/ENCRYPT_MODE) msg))))
+                   ["AES/ECB/PKCS5Padding" "AES/CBC/PKCS5Padding"]))
+    (check "CTR streams any length, and update by update equals one shot"
+           (let [one (.doFinal (mk "AES/CTR/NoPadding" Cipher/ENCRYPT_MODE) msg)
+                 c (mk "AES/CTR/NoPadding" Cipher/ENCRYPT_MODE)
+                 parts [(.update c msg 0 5) (.update c msg 5 20) (.doFinal c msg 25 12)]]
+             (and (= 37 (alength one)) (= [5 20 12] (mapv alength parts))
+                  (ba= one (byte-array (mapcat seq parts)))
+                  (ba= msg (.doFinal (mk "AES/CTR/NoPadding" Cipher/DECRYPT_MODE) one)))))
+    (check "transformations SunJCE does not offer for AES are NoSuchAlgorithmException"
+           (every? #(= "NoSuchAlgorithmException" (first (thrown (fn [] (Cipher/getInstance %)))))
+                   ["AES/CBC/PKCS7Padding" "AES/GCM/PKCS5Padding" "AES/CTR/PKCS5Padding" "AES/XYZ/NoPadding"]))
+    (check "ECB refuses an IV; CBC decryption needs one"
+           (= ["InvalidAlgorithmParameterException" "InvalidKeyException"]
+              [(first (thrown #(.init (Cipher/getInstance "AES/ECB/NoPadding") Cipher/ENCRYPT_MODE key iv)))
+               (first (thrown #(.init (Cipher/getInstance "AES/CBC/NoPadding") Cipher/DECRYPT_MODE key)))]))))
+
 (defn- test-update-snapshots-input []
   (let [original (.getBytes "hello world")
         expected (.digest (MessageDigest/getInstance "SHA-256") original)
@@ -421,6 +459,7 @@
   (test-nil-input-buffers)
   (test-signature-verify-nil)
   (test-cbc-update-streams)
+  (test-cipher-transformations)
   (test-offset-length-overloads)
   (test-x509-certificates)
   (swap! failures + (x509-test/run))
