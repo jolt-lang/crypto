@@ -15,10 +15,20 @@ matching `:git/sha`.
   and holds back the rest, as the JDK's does (on decryption the last whole
   block too, since it may be the padding), and `doFinal` (now also with no
   arguments) finishes with PKCS#5 padding and returns the cipher to its init
-  state. The CBC shim lives in `jolt.crypto.internal.cbc`.
+  state. The block-mode shim lives in `jolt.crypto.internal.aes`.
 
 ### Fixed
 
+- **`Cipher.getInstance` honors the mode and padding it is asked for.** Every
+  transformation but `AES/GCM/NoPadding` ran as AES/CBC with PKCS#5 padding, so
+  `AES/CBC/NoPadding` padded and unpadded, `AES` and `AES/ECB/*` chained with an
+  IV, and `AES/CTR/NoPadding` was CBC. Now `AES/ECB` and `AES/CBC` with
+  `NoPadding` or `PKCS5Padding`, bare `AES` (ECB/PKCS5Padding) and
+  `AES/CTR/NoPadding` behave as SunJCE's do: NoPadding refuses a partial block
+  with `IllegalBlockSizeException` "Input length not multiple of 16 bytes" and
+  decrypts without unpadding, ECB refuses an IV, and CBC/CTR decryption without
+  one is `InvalidKeyException`. Any other transformation is
+  `NoSuchAlgorithmException`, as on the JDK, instead of AES/CBC.
 - **`Signature.verify(nil)` throws what JDK 21's provider throws**:
   `SignatureException` for ECDSA and EdDSA, `NullPointerException` for RSA,
   and `IllegalArgumentException` for `verify(nil, off, len)`. It answered false.

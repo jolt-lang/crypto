@@ -3,8 +3,9 @@
   jolt.ffi, and exposed as the small slice of the `javax.crypto` / `java.security`
   surface that real Clojure libraries touch:
 
-    Cipher        AES/CBC/PKCS5Padding (128/192/256, key length picks the variant;
-                  update streams whole blocks, doFinal pads)
+    Cipher        AES/ECB and AES/CBC with NoPadding or PKCS5Padding, AES/CTR/NoPadding
+                  (128/192/256, key length picks the variant; update streams,
+                  doFinal pads or takes whole blocks)
                   and one-shot AES/GCM/NoPadding with GCMParameterSpec
     Mac           HmacSHA512 / HmacSHA384 / HmacSHA256 / HmacSHA1
     MessageDigest SHA-512 / SHA-384 / SHA-256 / SHA-224 / SHA-1 / MD5
@@ -36,15 +37,15 @@
                                                   concat-bas consume-update-args der-out null-array-npe
                                                   pkey-type ptr-size table? tget
                                                   tput! tt with-mem-bio with-ptrs]]
-            [jolt.crypto.internal.cbc :as cbc]
+            [jolt.crypto.internal.aes :as aes]
             [jolt.crypto.internal.gcm :as gcm]
             [jolt.crypto.internal.x509 :as x509]
             [clojure.string :as str]))
 
 
-;; --- AES-CBC (jolt.crypto.internal.cbc) ------------------------------------
+;; --- AES-CBC (jolt.crypto.internal.aes) ------------------------------------
 (def ^{:arglists '([encrypt? key iv data]) :doc "One-shot padded AES-CBC of data under key and iv."}
-  aes-cbc cbc/aes-cbc)
+  aes-cbc aes/aes-cbc)
 
 ;; --- HMAC -------------------------------------------------------------------
 (defn hmac [md-fn outlen key data]
@@ -1205,7 +1206,7 @@
   "Register the JDK crypto classes this library provides."
   []
   (install-secret-key-specs!)
-  (cbc/install! random-bytes)
+  (aes/install! random-bytes)
   (gcm/install!)
   (install-mac!)
   (install-message-digest!)
