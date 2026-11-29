@@ -3,7 +3,8 @@
   jolt.ffi, and exposed as the small slice of the `javax.crypto` / `java.security`
   surface that real Clojure libraries touch:
 
-    Cipher        AES/CBC/PKCS5Padding (128/192/256, key length picks the variant)
+    Cipher        AES/CBC/PKCS5Padding (128/192/256, key length picks the variant;
+                  update streams whole blocks, doFinal pads)
                   and one-shot AES/GCM/NoPadding with GCMParameterSpec
     Mac           HmacSHA512 / HmacSHA384 / HmacSHA256 / HmacSHA1
     MessageDigest SHA-512 / SHA-384 / SHA-256 / SHA-224 / SHA-1 / MD5
@@ -31,36 +32,19 @@
             [jolt.crypto.internal.libcrypto :as lc]
             [jolt.crypto.internal.openssl :as openssl]
             [jolt.crypto.internal.pkcs8 :as pkcs8]
-            [jolt.crypto.internal.support :refer [->ba as-ba ba-window concat-bas
-                                                  consume-update-args der-out
+            [jolt.crypto.internal.support :refer [->ba as-ba ba-window check-input
+                                                  concat-bas consume-update-args der-out null-array-npe
                                                   pkey-type ptr-size table? tget
                                                   tput! tt with-mem-bio with-ptrs]]
+            [jolt.crypto.internal.cbc :as cbc]
             [jolt.crypto.internal.gcm :as gcm]
             [jolt.crypto.internal.x509 :as x509]
             [clojure.string :as str]))
 
 
-(defn- evp-cipher-for [keylen]
-  (case keylen 16 (lc/c-aes128) 24 (lc/c-aes192) 32 (lc/c-aes256)
-    (throw (ex-info (str "AES key must be 16/24/32 bytes, got " keylen) {:keylen keylen}))))
-
-;; --- AES-CBC (PKCS5/PKCS7 padding is EVP's CBC default) ---------------------
-(defn aes-cbc [encrypt? key iv data]
-  (let [key (as-ba key) iv (as-ba iv) data (as-ba data)
-        ctx (lc/c-ctx-new) ciph (evp-cipher-for (alength key)) inlen (alength data)]
-    (with-ptrs [key iv data]
-      (fn [keyp ivp inp]
-        (let [outp (ffi/alloc (+ inlen 32)) outlp (ffi/alloc 4)
-              [init upd fin] (if encrypt? [lc/c-enc-init lc/c-enc-upd lc/c-enc-fin]
-                                          [lc/c-dec-init lc/c-dec-upd lc/c-dec-fin])]
-          (try
-            (when (not= 1 (init ctx ciph ffi/null keyp ivp)) (throw (ex-info "cipher init failed" {})))
-            (when (not= 1 (upd ctx outp outlp inp inlen)) (throw (ex-info "cipher update failed" {})))
-            (let [n1 (ffi/read outlp :int)]
-              (when (not= 1 (fin ctx (+ outp n1) outlp))
-                (throw (ex-info (if encrypt? "cipher final failed" "bad padding / wrong key") {})))
-              (ffi/read-array outp (+ n1 (ffi/read outlp :int))))
-            (finally (lc/c-ctx-free ctx) (ffi/free outp) (ffi/free outlp))))))))
+;; --- AES-CBC (jolt.crypto.internal.cbc) ------------------------------------
+(def ^{:arglists '([encrypt? key iv data]) :doc "One-shot padded AES-CBC of data under key and iv."}
+  aes-cbc cbc/aes-cbc)
 
 ;; --- HMAC -------------------------------------------------------------------
 (defn hmac [md-fn outlen key data]
@@ -864,33 +848,6 @@
                                                "getAlgorithm" (fn [self] (or (tget self :algo) "AES"))})
   nil)
 
-(defn- install-cipher!
-  "javax.crypto.Cipher: getInstance and ENCRYPT_MODE/DECRYPT_MODE, then the
-  stateful init/doFinal pair (Java's Cipher is mutable: init sets key, IV and
-  mode)."
-  []
-  (doseq [nm ["Cipher" "javax.crypto.Cipher"]]
-    (__register-class-statics! nm {"getInstance" (fn [algo & _]
-                                                  (if (= "AES/GCM/NOPADDING" (str/upper-case algo))
-                                                    (gcm/cipher)
-                                                    (doto (tt :jolt.crypto/cipher) (tput! :algo (str algo)))))
-                                   "ENCRYPT_MODE" ENCRYPT-MODE
-                                   "DECRYPT_MODE" DECRYPT-MODE}))
-  (__register-class-methods! :jolt.crypto/cipher
-    {"init" (fn [self mode key & more]
-              (tput! self :mode mode)
-              (tput! self :key (->ba key))
-              (tput! self :iv (if (seq more) (->ba (first more)) (random-bytes 16)))
-              nil)
-     "doFinal" (fn [self data & more]
-                 (let [d (if (= 2 (count more))
-                           (ba-window data (first more) (second more))
-                           data)]
-                   (aes-cbc (= ENCRYPT-MODE (tget self :mode)) (tget self :key) (tget self :iv) d)))
-     "getIV" (fn [self] (tget self :iv))
-     "getBlockSize" (fn [self] 16)})
-  nil)
-
 (defn- install-mac!
   "javax.crypto.Mac"
   []
@@ -946,6 +903,7 @@
                                                      (doto (tt :jolt.crypto/md) (tput! :md mdf) (tput! :len len) (tput! :acc []))))}))
   (__register-class-methods! :jolt.crypto/md
     {"update" (fn [self data & more]
+                (check-input :digest data more)
                 (tput! self :acc (conj (tget self :acc) (consume-update-args data more)))
                 nil)
      "digest" (fn [self & args]
@@ -969,7 +927,7 @@
                 ;; name alone.
                 (let [acc (tget self :acc)
                       body (concat-bas (if (seq args)
-                                         (conj acc (as-ba (first args)))
+                                         (conj acc (as-ba (check-input :digest (first args) nil)))
                                          acc))]
                   (tput! self :acc [])
                   (digest (tget self :md) (tget self :len) body))))
@@ -993,7 +951,7 @@
                                    "getInstanceStrong" (fn [& _] (tt :jolt.crypto/secure-random))}))
   (__register-class-methods! :jolt.crypto/secure-random
     {"nextBytes" (fn [self buf & _]
-                   (let [n (alength buf) r (random-bytes n)]
+                   (let [n (alength (check-input :random buf nil)) r (random-bytes n)]
                      (dotimes [i n] (aset buf i (aget r i)))
                      nil))
      "generateSeed" (fn [self n] (random-bytes n))
@@ -1197,10 +1155,20 @@
                           (tput! self :secret nil)
                           secret))}))
 
+;; What JDK 21's providers raise for a nil signature: the (sig off len) overload
+;; checks first; the (sig) one leaves it to the algorithm.
+(defn- verify-nil-error [key-algo windowed?]
+  (cond windowed? (IllegalArgumentException. "signature is null")
+        (= "RSA" key-algo) (null-array-npe "sigBytes")
+        :else (jolt.host/throwable "java.security.SignatureException"
+                                   (if (= "EC" key-algo) "Invalid encoding for signature" "signature was null"))))
+
 (defn- install-signature!
   "java.security.Signature, stateful like Cipher: init picks key and
   direction, update accumulates, sign/verify consume and reset."
   []
+  ;; what verify throws, catchable as itself or as GeneralSecurityException
+  (jolt.host/register-class-supers! "java.security.SignatureException" ["java.security.GeneralSecurityException"])
   (doseq [nm ["Signature" "java.security.Signature"]]
     (__register-class-statics! nm
       {"getInstance" (fn [algo & _]
@@ -1215,6 +1183,7 @@
     {"initSign" (fn [self key & _] (tput! self :key (->ba key)) (tput! self :acc []) nil)
      "initVerify" (fn [self key & _] (tput! self :key (->ba key)) (tput! self :acc []) nil)
      "update" (fn [self data & more]
+                (check-input :signature data more)
                 (tput! self :acc (conj (tget self :acc) (consume-update-args data more)))
                 nil)
      "sign" (fn [self & _]
@@ -1223,6 +1192,7 @@
                 (pkey-sign (tget self :md) (tget self :key) body
                            (tget self :key-algo) (tget self :options))))
      "verify" (fn [self sig & more]
+                (when (nil? sig) (throw (verify-nil-error (tget self :key-algo) (= 2 (count more)))))
                 (let [body (concat-bas (tget self :acc))
                       sig (if (= 2 (count more)) (ba-window sig (first more) (second more)) sig)]
                   (tput! self :acc [])
@@ -1235,7 +1205,7 @@
   "Register the JDK crypto classes this library provides."
   []
   (install-secret-key-specs!)
-  (install-cipher!)
+  (cbc/install! random-bytes)
   (gcm/install!)
   (install-mac!)
   (install-message-digest!)

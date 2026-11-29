@@ -52,6 +52,31 @@
     (System/arraycopy src off out 0 len)
     out))
 
+(defn null-array-npe
+  "The NullPointerException a JDK method raises reading the length of a nil
+  array parameter named PARAM."
+  [param]
+  (NullPointerException. (str "Cannot read the array length because \"" param "\" is null")))
+
+(def ^:private nil-input-errors
+  "What each JDK class raises for a nil input buffer: [whole windowed], for the
+  (data) and the (data off len) overloads, which it checks differently."
+  {:digest    [#(null-array-npe "input") #(IllegalArgumentException. "No input buffer given")]
+   :signature [#(null-array-npe "data") #(IllegalArgumentException. "data is null")]
+   :cipher    [#(IllegalArgumentException. "Null input buffer") #(IllegalArgumentException. "Bad arguments")]
+   :aad       [#(IllegalArgumentException. "src buffer is null") #(IllegalArgumentException. "Bad arguments")]
+   :random    [#(NullPointerException.) #(NullPointerException.)]})
+
+(defn check-input
+  "DATA, or KIND's exception (nil-input-errors) when it is nil. MORE is the rest
+  of the arguments, (off len) for the windowed overload. Without this a nil
+  reached byte-array and read as an empty input."
+  [kind data more]
+  (when (nil? data)
+    (let [[whole windowed] (nil-input-errors kind)]
+      (throw (if (= 2 (count more)) (windowed) (whole)))))
+  data)
+
 (defn consume-update-args
   "Snapshot one update() payload: (data) is the whole array, (data off len) the
   window. Either way the caller's bytes are consumed now, not retained."

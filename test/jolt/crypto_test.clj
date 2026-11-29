@@ -69,6 +69,92 @@
       (check (str "a 16 MiB digest completes within 5 seconds (" ms " ms)")
              (< ms 5000.0)))))
 
+(defn- test-nil-input-buffers []
+  ;; A nil input read as an empty array: digesting nil answered the digest of
+  ;; nothing. The JDK raises, and each class raises its own exception.
+  (let [^bytes b nil
+        thrown (fn [f] (try (f) :no-throw (catch Exception e (.getSimpleName (class e)))))
+        cbc (doto (Cipher/getInstance "AES/CBC/PKCS5Padding")
+              (.init Cipher/ENCRYPT_MODE (SecretKeySpec. (byte-array 16) "AES") (IvParameterSpec. (byte-array 16))))
+        gcm #(doto (Cipher/getInstance "AES/GCM/NoPadding")
+               (.init Cipher/ENCRYPT_MODE (SecretKeySpec. (byte-array 16) "AES")
+                      (javax.crypto.spec.GCMParameterSpec. 128 (byte-array 12))))
+        kp (.generateKeyPair (doto (KeyPairGenerator/getInstance "EC") (.initialize 256)))
+        sig (doto (Signature/getInstance "SHA256withECDSA") (.initSign (.getPrivate kp)))
+        mac (doto (Mac/getInstance "HmacSHA256") (.init (SecretKeySpec. k "HmacSHA256")))]
+    (check "MessageDigest digest/update of nil throw as the JDK's do"
+           (= ["NullPointerException" "NullPointerException" "IllegalArgumentException"]
+              [(thrown #(.digest (MessageDigest/getInstance "SHA-256") b))
+               (thrown #(.update (MessageDigest/getInstance "SHA-256") b))
+               (thrown #(.update (MessageDigest/getInstance "SHA-256") b 0 0))]))
+    (check "Cipher doFinal and GCM updateAAD/doFinal of nil throw IllegalArgumentException"
+           (= ["IllegalArgumentException" "IllegalArgumentException" "IllegalArgumentException"
+               "IllegalArgumentException" "IllegalArgumentException"]
+              [(thrown #(.doFinal cbc b)) (thrown #(.updateAAD (gcm) b)) (thrown #(.updateAAD (gcm) b 0 0))
+               (thrown #(.doFinal (gcm) b)) (thrown #(.doFinal (gcm) b 0 0))]))
+    (check "Signature.update and SecureRandom.nextBytes of nil throw as the JDK's do"
+           (= ["NullPointerException" "IllegalArgumentException" "NullPointerException"]
+              [(thrown #(.update sig b)) (thrown #(.update sig b 0 0))
+               (thrown #(.nextBytes (SecureRandom.) b))]))
+    ;; Mac.update(null) is a no-op on the JDK, and doFinal(null) is doFinal()
+    (check "Mac update/doFinal of nil are the JDK's no-ops"
+           (and (= :no-throw (thrown #(.update mac b)))
+                (ba= (.doFinal mac b)
+                     (.doFinal (doto (Mac/getInstance "HmacSHA256") (.init (SecretKeySpec. k "HmacSHA256")))))))))
+
+(defn- test-signature-verify-nil []
+  ;; JDK 21's providers each raise their own exception for a nil signature; the
+  ;; windowed overload checks it before the provider sees it
+  (let [^bytes b nil
+        thrown (fn [f] (try (f) :no-throw (catch Exception e [(.getSimpleName (class e)) (ex-message e)])))
+        verifier (fn [sig-alg kp-alg init]
+                   (let [g (KeyPairGenerator/getInstance kp-alg)
+                         _ (when init (.initialize g (int init)))
+                         kp (.generateKeyPair g)]
+                     #(doto (Signature/getInstance sig-alg) (.initVerify (.getPublic kp)) (.update foo))))]
+    (doseq [[sig-alg kp-alg init expected]
+            [["SHA256withECDSA" "EC" 256 ["SignatureException" "Invalid encoding for signature"]]
+             ["SHA256withRSA" "RSA" 2048 ["NullPointerException" "Cannot read the array length because \"sigBytes\" is null"]]
+             ["Ed25519" "Ed25519" nil ["SignatureException" "signature was null"]]]]
+      (let [v (verifier sig-alg kp-alg init)]
+        (check (str sig-alg " verify of nil throws as the JDK's provider does")
+               (and (= expected (thrown #(.verify (v) b)))
+                    (= ["IllegalArgumentException" "signature is null"] (thrown #(.verify (v) b 0 0)))))))
+    (check "a nil-signature SignatureException is a GeneralSecurityException"
+           (try (.verify ((verifier "Ed25519" "Ed25519" nil)) b) false
+                (catch java.security.GeneralSecurityException _ true)))))
+
+(defn- test-cbc-update-streams []
+  ;; update returns the whole blocks it can and holds back the rest (on
+  ;; decryption the last whole block too, since it may be the padding); the
+  ;; streamed ciphertext equals the one-shot one
+  (let [key (byte-array (range 16)) iv (byte-array 16 (byte 7))
+        mk (fn [mode] (doto (Cipher/getInstance "AES/CBC/PKCS5Padding")
+                        (.init (int mode) (SecretKeySpec. key "AES") (IvParameterSpec. iv))))
+        msg (byte-array (range 40))
+        one (.doFinal (mk Cipher/ENCRYPT_MODE) msg)
+        e (mk Cipher/ENCRYPT_MODE)
+        parts [(.update e (byte-array (range 0 5))) (.update e (byte-array (range 5 21)))
+               (.update e (byte-array (range 21 35))) (.update e (byte-array 0))]
+        fin (.doFinal e (byte-array (range 35 40)))
+        len (fn [x] (if (nil? x) :nil (alength x)))
+        d (mk Cipher/DECRYPT_MODE)
+        dparts [(.update d one 0 10) (.update d one 10 22) (.update d one 32 16)]
+        dfin (.doFinal d)
+        thrown (fn [f] (try (f) :no-throw (catch Exception ex (.getSimpleName (class ex)))))]
+    (check "Cipher.update encrypts whole blocks and doFinal pads the rest"
+           (and (= [0 16 16 :nil] (mapv len parts)) (= 16 (len fin))
+                (ba= one (byte-array (mapcat seq (conj (vec (remove nil? parts)) fin))))))
+    (check "Cipher.update decrypts all but the last whole block"
+           (and (= [0 16 16] (mapv len dparts)) (= 8 (len dfin))
+                (ba= msg (byte-array (mapcat seq (conj dparts dfin))))))
+    (check "after doFinal the cipher is back in its init state"
+           (ba= one (.doFinal e msg)))
+    (check "a bad decryption is IllegalBlockSizeException or BadPaddingException"
+           (= ["IllegalBlockSizeException" "BadPaddingException"]
+              [(thrown #(.doFinal (mk Cipher/DECRYPT_MODE) (byte-array 3)))
+               (thrown #(.doFinal (mk Cipher/DECRYPT_MODE) (byte-array 16)))]))))
+
 (defn- test-update-snapshots-input []
   (let [original (.getBytes "hello world")
         expected (.digest (MessageDigest/getInstance "SHA-256") original)
@@ -332,6 +418,9 @@
                                                 (when b (byte-array b))))))
   (test-large-input-digest)
   (test-update-snapshots-input)
+  (test-nil-input-buffers)
+  (test-signature-verify-nil)
+  (test-cbc-update-streams)
   (test-offset-length-overloads)
   (test-x509-certificates)
   (swap! failures + (x509-test/run))
