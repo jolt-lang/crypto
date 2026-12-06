@@ -21,6 +21,7 @@
   "Interface to DEFLATE compression algorithm."
   (:import java.io.ByteArrayInputStream
            java.io.ByteArrayOutputStream
+           java.io.EOFException
            java.util.zip.Deflater
            java.util.zip.DeflaterOutputStream
            java.util.zip.InflaterInputStream
@@ -66,7 +67,15 @@
                (.write os buf 0 readed)
                (recur))))
          (.toByteArray os))
+       ;; zlib data read as raw DEFLATE: the header byte 0x78 is a stored
+       ;; block, so the next four bytes usually fail its length check
+       ;; (ZipException), but about one input in 65536 passes it and the
+       ;; inflater runs off the end waiting for the block (EOFException).
        (catch ZipException e
+         (if nowrap
+           (uncompress input (assoc opts :nowrap false))
+           (throw e)))
+       (catch EOFException e
          (if nowrap
            (uncompress input (assoc opts :nowrap false))
            (throw e)))
