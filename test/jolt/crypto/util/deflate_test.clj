@@ -55,6 +55,11 @@
 (t/deftest empty-input-round-trips
   (round-trip (byte-array 0)))
 
+(t/deftest zlib-header-that-reads-as-a-stored-block-falls-back
+  ;; this input's zlib stream starts 78 DA FB 25 04: read raw, a stored
+  ;; block whose LEN/NLEN agree and whose length runs past the input
+  (round-trip (byte-array [-6 18])))
+
 (t/deftest nul-containing-input-round-trips
   (round-trip (byte-array [0 1 0 2 0 -1 0])))
 

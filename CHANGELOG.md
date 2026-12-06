@@ -19,6 +19,12 @@ matching `:git/sha`.
 
 ### Fixed
 
+- **`deflate/uncompress` falls back to zlib for every zlib input.** Read as raw
+  DEFLATE, a zlib stream usually fails with a ZipException and is retried as
+  zlib, but about one input in 65536 starts with bytes that read as a stored
+  block running past the end, which threw EOFException instead. That case
+  falls back too (the JDK throws the same EOFException on such input).
+
 - **`Cipher.getInstance` honors the mode and padding it is asked for.** Every
   transformation but `AES/GCM/NoPadding` ran as AES/CBC with PKCS#5 padding, so
   `AES/CBC/NoPadding` padded and unpadded, `AES` and `AES/ECB/*` chained with an
