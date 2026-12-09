@@ -83,8 +83,8 @@
            ;; the code metrics report CI publishes; see ci/metrics-allow.edn
            :metrics {:extra-deps {io.github.jlt-commons/jolt-metrics
                                   {:git/url "https://github.com/jlt-commons/jolt-metrics"
-                                   :git/tag "v0.8.2"
-                                   :git/sha "8333fa0faac6776276a043791ea13a64d9c35757"}}
+                                   :git/tag "v0.8.4"
+                                   :git/sha "a0987c7ffaed0058a606ee71981aa489705010fb"}}
                      :main-opts ["-m" "metrics.cli"]}}
 
  :tasks {test "jolt -M:test"
