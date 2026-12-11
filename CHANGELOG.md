@@ -189,6 +189,14 @@ matching `:git/sha`.
 
 The same code as 0.1.0, tagged on the merge of #16.
 
+## [0.1.1] - 2026-11-26
+
+### Added
+
+- This changelog, with a section for each earlier release. The README's Use
+  section points at it. The tag sits on top of 0.3.0, so it carries 0.3.0's
+  code and nothing else.
+
 ## [0.1.0] - 2026-10-07
 
 ### Added
@@ -310,6 +318,7 @@ The same code as 0.1.0, tagged on the merge of #16.
 [0.3.0]: https://github.com/jolt-lang/crypto/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/jolt-lang/crypto/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/jolt-lang/crypto/compare/v0.1.0...v0.2.0
+[0.1.1]: https://github.com/jolt-lang/crypto/compare/v0.3.0...v0.1.1
 [0.1.0]: https://github.com/jolt-lang/crypto/compare/v0.0.11...v0.1.0
 [0.0.11]: https://github.com/jolt-lang/crypto/compare/v0.0.10...v0.0.11
 [0.0.10]: https://github.com/jolt-lang/crypto/compare/v0.0.9...v0.0.10
