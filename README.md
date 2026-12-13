@@ -432,9 +432,15 @@ finding (a function past a hard complexity, length, nesting or parameter limit,
 or a file over 1000 source lines), on unused code, or on a lint warning.
 
 ```
-jolt run metrics        # print the report
-jolt run metrics-gate   # run the same check CI runs
+jolt-metrics . metrics-report.md --top 50    # print the report
+jolt-metrics . metrics-report.edn --format edn --no-abstractions
+jolt ci/metrics-gate.clj metrics-report.edn ci/metrics-allow.edn   # the check CI runs
 ```
+
+These use the standalone `jolt-metrics` binary from its
+[releases](https://github.com/jlt-commons/jolt-metrics/releases), which is what
+CI installs: the latest release on purpose, so each release finds more. The
+library takes no dependency on it.
 
 `ci/metrics-allow.edn` lists what the check lets through, each entry with a
 `:why`. A critical entry records the value of every rule its finding breaks, so

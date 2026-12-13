@@ -1,5 +1,6 @@
 .jolt/
 .cpcache/
+.clj-kondo/
 .worktrees/
 metrics-report.edn
 metrics-report.md

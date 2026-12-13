@@ -79,17 +79,6 @@
 
  :aliases {:test {:extra-paths ["test"]
                   :extra-deps {org.clojure/test.check {:mvn/version "1.1.1"}}
-                  :main-opts ["-m" "jolt.crypto-test"]}
-           ;; the code metrics report CI publishes; see ci/metrics-allow.edn
-           :metrics {:extra-deps {io.github.jlt-commons/jolt-metrics
-                                  {:git/url "https://github.com/jlt-commons/jolt-metrics"
-                                   :git/tag "v0.8.4"
-                                   :git/sha "a0987c7ffaed0058a606ee71981aa489705010fb"}}
-                     :main-opts ["-m" "metrics.cli"]}}
+                   :main-opts ["-m" "jolt.crypto-test"]}}
 
- :tasks {test "jolt -M:test"
-         metrics {:doc "print the jolt-metrics report"
-                  :task "jolt -M:metrics ."}
-         metrics-gate {:doc "run the CI metrics gate on this checkout"
-                       :task (do (shell "jolt -M:metrics . metrics-report.edn --format edn --no-abstractions")
-                                 (shell "jolt ci/metrics-gate.clj metrics-report.edn ci/metrics-allow.edn"))}}}
+  :tasks {test "jolt -M:test"}}
