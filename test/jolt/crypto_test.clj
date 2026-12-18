@@ -10,6 +10,7 @@
             [jolt.crypto.codecs-test]
             [jolt.crypto.padding-test]
             [jolt.crypto.nonce-test]
+            [jolt.crypto.digest-stream-test]
             [jolt.crypto.hash-test]
             [jolt.crypto.mac-test]
             [jolt.crypto.kdf-test]
@@ -900,6 +901,7 @@
                                           'jolt.crypto.codecs-test
                                           'jolt.crypto.padding-test
                                           'jolt.crypto.nonce-test
+                                          'jolt.crypto.digest-stream-test
                                           'jolt.crypto.hash-test
                                           'jolt.crypto.mac-test
                                           'jolt.crypto.kdf-test

@@ -10,6 +10,7 @@ OpenSSL (`libcrypto`) through `jolt.ffi`, and exposed as the slice of the
 | `javax.crypto.KeyAgreement` | X25519 (`X25519` / `XDH`) with a private key, one final public-key phase, and a 32-byte secret |
 | `javax.crypto.Mac` | `HmacSHA512`, `HmacSHA384`, `HmacSHA256`, `HmacSHA1` |
 | `java.security.MessageDigest` | `SHA-512`, `SHA-384`, `SHA-256`, `SHA-224`, `SHA-1`, `MD5` |
+| `java.security.DigestOutputStream` / `DigestInputStream` | stream wrappers that update a `MessageDigest` on every write or read, with `on(false)` to pause |
 | `java.security.SecureRandom` | `RAND_bytes`-backed `nextBytes` / `generateSeed` / `nextInt` / `nextLong` / `nextDouble` / `nextFloat` / `nextBoolean` |
 | `javax.crypto.spec.SecretKeySpec` / `IvParameterSpec` / `GCMParameterSpec` | key, IV and GCM parameter holders |
 | `java.security.KeyPairGenerator` | EC keygen over P-256 / P-384 / P-521 / secp256k1, RSA keygen (512–16384 bits, default 2048, exponent 65537), Ed25519 (`Ed25519` / `EdDSA`), and X25519 (`X25519` / `XDH`) |

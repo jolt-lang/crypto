@@ -9,6 +9,7 @@
                   and one-shot AES/GCM/NoPadding with GCMParameterSpec
     Mac           HmacSHA512 / HmacSHA384 / HmacSHA256 / HmacSHA1
     MessageDigest SHA-512 / SHA-384 / SHA-256 / SHA-224 / SHA-1 / MD5
+    DigestOutputStream / DigestInputStream   stream wrappers over MessageDigest
     SecureRandom  RAND_bytes
     SecretKeySpec / IvParameterSpec   key + IV holders
     KeyPairGenerator   EC over the NIST P-curves, RSA, Ed25519 and X25519
@@ -38,6 +39,7 @@
                                                   pkey-type ptr-size table? tget
                                                   tput! tt with-mem-bio with-ptrs]]
             [jolt.crypto.internal.aes :as aes]
+            [jolt.crypto.internal.digest-streams :as digest-streams]
             [jolt.crypto.internal.gcm :as gcm]
             [jolt.crypto.internal.x509 :as x509]
             [clojure.string :as str]))
@@ -904,8 +906,12 @@
                                                      (doto (tt :jolt.crypto/md) (tput! :md mdf) (tput! :len len) (tput! :acc []))))}))
   (__register-class-methods! :jolt.crypto/md
     {"update" (fn [self data & more]
-                (check-input :digest data more)
-                (tput! self :acc (conj (tget self :acc) (consume-update-args data more)))
+                (if (and (number? data) (empty? more))
+                  ;; MessageDigest.update(byte): one byte, low eight bits.
+                  (tput! self :acc (conj (tget self :acc)
+                                         (byte-array [(unchecked-byte (bit-and data 0xff))])))
+                  (do (check-input :digest data more)
+                      (tput! self :acc (conj (tget self :acc) (consume-update-args data more)))))
                 nil)
      "digest" (fn [self & args]
                 ;; digest(buf, off, len) is an output overload: it digests the
@@ -1210,6 +1216,7 @@
   (gcm/install!)
   (install-mac!)
   (install-message-digest!)
+  (digest-streams/install!)
   (install-secure-random!)
   (install-key-specs!)
   (install-keypair-generator!)
