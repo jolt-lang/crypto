@@ -9,6 +9,15 @@ matching `:git/sha`.
 
 ## [Unreleased]
 
+### Added
+
+- **`java.security.DigestOutputStream` and `DigestInputStream`** (#41).
+  Thin stream wrappers over `MessageDigest`: every write or read updates the
+  digest, `on(false)` pauses that without pausing the wrapped stream, and the
+  stream methods (`write` overloads, `read`/`readNBytes`/`readAllBytes`,
+  `transferTo`, `skip`, `available`, mark/reset, `flush`/`close`) behave as
+  the JDK's do.
+
 ## [0.6.0] - 2026-12-06
 
 ### Added
