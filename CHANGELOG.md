@@ -9,6 +9,8 @@ matching `:git/sha`.
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-17
+
 ### Added
 
 - **`java.security.DigestOutputStream` and `DigestInputStream`** (#41).
@@ -318,7 +320,8 @@ The same code as 0.1.0, tagged on the merge of #16.
 - First release: AES/CBC, HMAC, SHA digests, MD5 and `SecureRandom` over
   OpenSSL, through the `javax.crypto` / `java.security` classes.
 
-[Unreleased]: https://github.com/jolt-lang/crypto/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/jolt-lang/crypto/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/jolt-lang/crypto/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/jolt-lang/crypto/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/jolt-lang/crypto/compare/v0.4.2...v0.5.0
 [0.4.2]: https://github.com/jolt-lang/crypto/compare/v0.4.1...v0.4.2
